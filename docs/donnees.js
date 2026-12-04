@@ -184,6 +184,68 @@ function numeroAnnale(n) {
   return m[0] + '.' + m.slice(1).map(x => ' ' + x + ')').join('');
 }
 
+/* ---------- devoirs surveillés (LecteurDevoirs, Ratees, Devoirs.cle) ---------- */
+function lireDevoir(src) {
+  const tete = {}; const parties = [];
+  let champsP = null, idP = '', questions = [], champsQ = null, courant = null;
+  const t = (o, k) => (o && o[k] != null ? o[k].join('\n') : '').trim();
+  function fermerQ() {
+    if (!champsQ) return;
+    const id = t(champsQ, 'id');
+    questions.push({ id, cle: cleDevoir(id), num: t(champsQ, 'num'), enonce: t(champsQ, 'enonce'), chapeau: t(champsQ, 'chapeau'),
+      indication: t(champsQ, 'indication'), corrige: t(champsQ, 'corrige') });
+    champsQ = null;
+  }
+  function fermerP() {
+    fermerQ();
+    if (!champsP) return;
+    parties.push({ id: idP, nom: t(champsP, 'partie') || idP, texte: t(champsP, 'texte'), questions });
+    questions = []; champsP = null;
+  }
+  for (const l of lignes(src)) {
+    if (l.startsWith('### ')) { fermerP(); idP = l.slice(4).trim(); champsP = {}; courant = null; }
+    else if (l.startsWith('@q ')) {
+      fermerQ();
+      const m = l.slice(3).trim().split(/\s+/);
+      champsQ = { id: [m[0]], num: [m.slice(1).join(' ')], enonce: [] }; courant = champsQ.enonce;
+    }
+    else if (/^@[a-z]+/.test(l)) {
+      const cle = l.slice(1).split(' ')[0].trim();
+      const reste = l.slice(1 + cle.length).trim();
+      let cible;
+      if (champsQ && ['chapeau', 'indication', 'corrige'].includes(cle)) cible = champsQ;
+      else if (champsP) { fermerQ(); cible = champsP; }
+      else cible = tete;
+      courant = reste ? [reste] : []; cible[cle] = courant;
+    }
+    else if (courant) courant.push(l);
+  }
+  fermerP();
+  const code = t(tete, 'devoir');
+  return { code, titre: t(tete, 'titre') || code, date: t(tete, 'date'), duree: t(tete, 'duree'), parties,
+    questions: parties.flatMap(p => p.questions), ordre: parseInt((/\d+/.exec(code) || ['0'])[0]) };
+}
+/** « II.Q1d-iii », « II.1.d.iii » et « ii.q1diii » se valent. */
+function cleDevoir(id) {
+  const i = id.indexOf('.');
+  const partie = i > 0 ? id.slice(0, i) : '';
+  let q = i > 0 ? id.slice(i + 1) : id;
+  if (/^[Qq]/.test(q)) q = q.slice(1);
+  return (partie + '|' + q).toLowerCase().replace(/[^a-z0-9|]/g, '');
+}
+/** « DST3 », « DS3 », « ds 03 », « Devoir 3 », « DEVOIR3 » désignent le même devoir (DM à part). */
+function memeDevoir(a, b) {
+  const n = x => x.normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(DEVOIRSURVEILLE|DEVOIRSURTABLE|DEVOIR|DST|DS)(?=\d)/, 'DS').replace(/^(DEVOIRMAISON|DEVOIRLIBRE|DM)(?=\d)/, 'DM').replace(/([A-Z])0+(?=\d)/, '$1');
+  return n(a) === n(b);
+}
+/** QR code d'une fiche de DS : « MPD1;<devoir>;<id1>,<id2>,… ». */
+function lireRatees(texte) {
+  const t = (texte || '').trim();
+  const p = t.split(';');
+  if (p.length < 3 || p[0].trim() !== 'MPD1' || !p[1].trim()) return null;
+  return { devoir: p[1].trim(), ids: p.slice(2).join(',').split(',').map(x => x.trim()).filter(x => x), brut: t };
+}
+
 /* ---------- formulaire et astuces (LecteurFormulaire) ---------- */
 function lireFormulaire(chId, src) {
   let titre = chId; const liste = [];

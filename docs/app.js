@@ -26,6 +26,8 @@ function charger(contenu) {
   D.rechF = new Recherche(D.formulaire.flatMap(c => c.encadres), lex);
   D.rechA = new Recherche(D.astuces.flatMap(c => c.encadres), lex);
   D.ref = lireReferentiel(contenu.competences);
+  D.devoirs = Object.keys(contenu.devoirs || {}).map(f => { try { return lireDevoir(contenu.devoirs[f]); } catch (e) { return null; } })
+    .filter(d => d && d.code).sort((a, b) => b.ordre - a.ordre);
 }
 const intitule = code => (D.ref.find(c => c.code === code) || {}).intitule || 'Compétence ' + code;
 
@@ -37,7 +39,16 @@ const Prog = {
     const b = this.boite(q.id);
     this.b[q.id] = juste ? (b < 0 ? 2 : Math.min(4, b + 1)) : 0;
     const s = this.s[q.chapitreId] || [0, 0]; s[0]++; if (juste) s[1]++; this.s[q.chapitreId] = s;
-    LS.set('boites', this.b); LS.set('stats', this.s);
+    this.r = this.r.filter(x => x !== q.id).concat([q.id]).slice(-300);
+    LS.set('boites', this.b); LS.set('stats', this.s); LS.set('recentes', this.r);
+  },
+  r: LS.get('recentes', []),
+  // Retire la moitié la plus récemment répondue (d'une séance à l'autre), jamais toute la liste.
+  sansRecentes(l) {
+    const ids = new Set(l.map(q => q.id));
+    const rec = new Set(this.r.slice().reverse().filter(id => ids.has(id)).slice(0, Math.floor(l.length / 2)));
+    const res = l.filter(q => !rec.has(q.id));
+    return res.length ? res : l;
   },
   poids(id) { return ({ '-1': 4, 0: 6, 1: 4, 2: 3, 3: 2 })[this.boite(id)] || 1; },
   maitrise(ch) { return ch.questions.length ? ch.questions.filter(q => this.boite(q.id) >= 3).length / ch.questions.length : 0; },
@@ -99,7 +110,7 @@ const Colle = {
   candidats() {
     let l = D.questions.filter(q => this.dansSeance(q) && !this.vues.has(q.id));
     if (!l.length) { this.vues.clear(); l = D.questions.filter(q => this.dansSeance(q)); }
-    return l;
+    return Prog.sansRecentes(l);
   },
   poser(q, cascade) {
     this.courante = q; this.cascade = cascade; this.reponse = -1;
@@ -172,7 +183,7 @@ function router() {
   window.scrollTo(0, 0);
   const vues = { '': vAccueil, themes: vThemes, tirage: vTirage, exo: vExo, 'colle-choix': vColleChoix, colle: vColle,
     formulaire: vFormulaire, astuces: vAstuces, annales: vAnnales, profil: vProfil, revision: vRevision,
-    epingles: vEpingles, installer: vInstaller };
+    epingles: vEpingles, installer: vInstaller, devoir: vDevoir };
   (vues[r] || vAccueil)(arg);
 }
 
@@ -196,6 +207,18 @@ const OPTIONS_KATEX = {
   throwOnError: false,
 };
 function maths(el) { if (window.renderMathInElement && el) renderMathInElement(el, OPTIONS_KATEX); }
+/** Formules centrées trop larges pour l'écran (devoirs) : on réduit la taille jusqu'à 75 %, puis on laisse défiler. */
+function ajuster(racine) {
+  if (!racine) return;
+  racine.querySelectorAll('.katex-display').forEach(d => {
+    if (!d.offsetParent) return;
+    const k = d.firstElementChild; if (!k) return;
+    k.style.fontSize = '';
+    const r = d.clientWidth / d.scrollWidth;
+    if (r < 1) k.style.fontSize = (1.05 * Math.max(0.75, r * 0.98)).toFixed(3) + 'em';
+  });
+}
+document.addEventListener('toggle', ev => { if (ev.target.closest && ev.target.closest('.dv')) ajuster(ev.target); }, true);
 
 /** Écran standard : barre du haut, contenu, barre du bas facultative. */
 function ecran(o) {
@@ -577,15 +600,15 @@ function vProfil() {
   let h = messageProfil ? '<div class="message">' + echapper(messageProfil) + '</div>' : '';
   messageProfil = '';
   if (!p) {
-    h += '<h1>Importe ton bilan de compétences</h1><p>Ton bilan (DS et DM) porte un QR code. ' +
-      (lecteur ? 'Scanne-le, ou choisis une photo du bilan : ' : 'Colle ici le code qu\'il contient : ') +
-      'l\'appli saura quelles compétences te faire travailler en priorité.</p>';
+    h += '<h1>Importe un QR code</h1><p>• Celui de ton bilan : l\'appli te proposera des exercices adaptés.<br>' +
+      '• Celui d\'une fiche de DS : pour retravailler ce DS.</p>' +
+      sectionDevoirs() + '<h2>Importer un QR code</h2>';
   } else {
     const ac = p.niveaux.filter(n => n.pourcent >= 70).length, ec = p.niveaux.filter(n => n.pourcent >= 50 && n.pourcent < 70).length;
     h += '<div class="meta">Bilan du ' + p.dateLisible + ' · ' + echapper(p.devoirs.join(', ')) + '</div>' +
       '<div class="resume3"><div style="background:var(--ok)"><b>' + ac + '</b>acquises</div><div style="background:var(--orange)"><b>' + ec + '</b>en cours</div>' +
       '<div style="background:var(--ko)"><b>' + (p.niveaux.length - ac - ec) + '</b>à revoir</div></div>' +
-      '<button class="bouton plein" data-act="go" data-h="#/revision">Réviser mes points faibles</button>' +
+      '<button class="bouton plein" data-act="go" data-h="#/revision">Réviser mes points faibles</button>' + sectionDevoirs() +
       '<div class="pastilles"><span data-act="tri" data-v="0"' + (!triFaibles ? ' class="on"' : '') + '>Par chapitre</span><span data-act="tri" data-v="1"' + (triFaibles ? ' class="on"' : '') + '>Points faibles d\'abord</span></div>';
     const ligne = n => '<div class="comp"><span class="code" style="background:' + couleur(n.pourcent) + '">' + n.code + '</span><div class="c">' + echapper(intitule(n.code)) +
       '<div class="d">sur ' + (Math.round(n.bareme * 10) / 10).toString().replace('.', ',') + ' points évalués</div></div><span class="pc" style="color:' + couleur(n.pourcent) + '">' + n.pourcent + ' %</span></div>';
@@ -600,10 +623,10 @@ function vProfil() {
   }
   if (lecteur) h += '<button class="bouton' + (p ? '' : ' plein') + '" data-act="scanner">Scanner le QR code</button>' +
     '<label class="bouton">Choisir une photo du bilan<input type="file" accept="image/*" id="fichierQr" hidden></label><div id="camera"></div>';
-  h += '<textarea id="code" placeholder="MPT1;2026-11-29;DS1,DM1;C1:43/17.5;…" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>' +
+  h += '<textarea id="code" placeholder="MPT1;2026-11-29;DS1,DM1;C1:43/17.5;… ou MPD1;DS3;I.Q2a,…" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>' +
     '<div class="ligneBoutons" style="margin:8px 0 14px">' + (navigator.clipboard && navigator.clipboard.readText ? '<button class="bouton petit" data-act="collerPP">Coller</button>' : '') +
     '<div class="espace"></div><button class="bouton petit plein" data-act="importerCode">Importer</button></div>' +
-    (!lecteur ? '<p class="note">Sur iPhone, Safari ne sait pas lire un QR code dans une page web : récupère le texte du QR code (il commence par « MPT1; ») et colle-le ci-dessus.</p>' : '') +
+    (!lecteur ? '<p class="note">Sur iPhone, Safari ne sait pas lire un QR code dans une page web : récupère le texte du QR code (il commence par « MPT1; » pour le bilan, « MPD1; » pour une fiche de DS) et colle-le ci-dessus.</p>' : '') +
     '<p class="note">Ton profil reste sur ce téléphone : rien n\'est envoyé sur internet. Mets-le à jour à chaque nouveau bilan.</p>' +
     (p ? '<button class="lien" style="color:var(--ko)" data-act="effacerProfil">Effacer le profil</button>' : '');
   ecran({ titre: 'Mon profil', sousTitre: p ? p.niveaux.length + ' compétences évaluées' : 'Bilan de compétences', html: h });
@@ -626,8 +649,10 @@ ACT.effacerProfil = () => {
   LS.del('profil'); messageProfil = 'Profil effacé.'; vProfil();
 };
 function importer(textes) {
+  const rs = textes.map(t => lireRatees(t)).filter(x => x);
+  if (rs.length) { arreterCamera(); messageProfil = importerDevoir(rs[0]); return vProfil(); }
   const ps = textes.map(t => lireProfil(t)).filter(x => x);
-  if (!ps.length) { messageProfil = textes.some(t => t && t.trim()) ? 'Ce code ne vient pas d\'un bilan de compétences Maths PT.' : 'Aucun code lu.'; return vProfil(); }
+  if (!ps.length) { messageProfil = textes.some(t => t && t.trim()) ? 'Ce code ne vient ni d\'un bilan de compétences ni d\'une fiche de DS Maths PT.' : 'Aucun code lu.'; return vProfil(); }
   const n = ps[0], a = profil();
   if (a && a.brut === n.brut) messageProfil = 'Ton profil est déjà à jour (bilan du ' + a.dateLisible + ').';
   else if (a && n.date < a.date && !confirm('Ce bilan date du ' + n.dateLisible + ', alors que ton profil vient du bilan du ' + a.dateLisible + '. Le remplacer quand même ?')) messageProfil = 'Profil conservé.';
@@ -641,7 +666,7 @@ ACT.scanner = async () => {
   try {
     flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
   } catch (e) { messageProfil = 'Caméra inaccessible : autorise-la, ou choisis une photo du bilan.'; return vProfil(); }
-  zone.innerHTML = '<p class="info">Vise le QR code de ton bilan de compétences</p><video playsinline muted></video><button class="bouton" data-act="stopCamera">Annuler</button>';
+  zone.innerHTML = '<p class="info">Vise le QR code de ton bilan ou de ta fiche de DS</p><video playsinline muted></video><button class="bouton" data-act="stopCamera">Annuler</button>';
   const v = zone.querySelector('video'); v.srcObject = flux; await v.play();
   const det = new BarcodeDetector({ formats: ['qr_code'] });
   const boucle = async () => {
@@ -653,6 +678,118 @@ ACT.scanner = async () => {
 };
 ACT.stopCamera = () => { arreterCamera(); $('#camera').innerHTML = ''; };
 window.addEventListener('hashchange', arreterCamera);
+
+/* ================= mes devoirs ================= */
+const Devoirs = {
+  ratees(code) { const b = LS.get('devoir_' + code, null); return b ? lireRatees(b) : null; },
+  clesRatees(code) { const r = this.ratees(code); return new Set(r ? r.ids.map(cleDevoir) : []); },
+  reussies(code) { return new Set(LS.get('devoirOk_' + code, [])); },
+  basculer(code, id) {
+    const e = this.reussies(code), c = cleDevoir(id), on = !e.has(c);
+    if (on) e.add(c); else e.delete(c);
+    LS.set('devoirOk_' + code, [...e]); return on;
+  },
+  enregistrer(r) {
+    const cles = new Set(r.ids.map(cleDevoir));
+    LS.set('devoir_' + r.devoir, r.brut);
+    LS.set('devoirOk_' + r.devoir, [...this.reussies(r.devoir)].filter(c => cles.has(c)));
+  },
+  importes() {
+    const l = [];
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('mpt_devoir_')) l.push(k.slice(11)); } } catch (e) {}
+    return l;
+  },
+};
+function importerDevoir(lu) {
+  const dv = D.devoirs.find(d => memeDevoir(d.code, lu.devoir));
+  const r = dv ? Object.assign({}, lu, { devoir: dv.code }) : lu;
+  const deja = Devoirs.ratees(r.devoir);
+  if (deja && deja.brut === r.brut) return r.devoir + ' : déjà importé.';
+  Devoirs.enregistrer(r);
+  const n = r.ids.length, s = n > 1 ? 's' : '';
+  if (!D.devoirs.some(d => d.code === r.devoir)) return r.devoir + ' importé, mais ce devoir n\'est pas encore sur le site : recharge la page plus tard pour avoir son corrigé.';
+  return n ? r.devoir + ' : ' + n + ' question' + s + ' à retravailler, signalée' + s + ' dans « Mes devoirs ».' : r.devoir + ' : aucune question ratée, bravo ! Le corrigé est dans « Mes devoirs ».';
+}
+function sectionDevoirs() {
+  let h = '<h2>Mes devoirs</h2>';
+  D.devoirs.forEach(d => {
+    const r = Devoirs.clesRatees(d.code), ok = Devoirs.reussies(d.code);
+    const n = d.questions.filter(q => r.has(q.cle)).length, k = d.questions.filter(q => r.has(q.cle) && ok.has(q.cle)).length;
+    h += '<div class="devoir" data-act="go" data-h="#/devoir/' + encodeURIComponent(d.code) + '"><div class="t"><span>' + echapper(d.titre) + '</span><small>' + echapper(d.date) + '</small></div>';
+    if (!r.size) h += '<div class="d">Sujet, indications et corrigé</div>';
+    else if (!n) h += '<div class="d" style="color:var(--ok)">Aucune question ratée : bravo !</div>';
+    else h += '<div class="d" style="color:' + (k === n ? 'var(--ok)' : 'var(--ko)') + '">' + n + ' question' + (n > 1 ? 's' : '') + ' à retravailler · ' + k + ' réussie' + (k > 1 ? 's' : '') + ' depuis</div>' +
+      '<div class="barre2"><div style="width:' + Math.round(100 * k / n) + '%"></div></div>' +
+      '<a class="lien" data-act="go" data-h="#/devoir/' + encodeURIComponent(d.code) + '/ratees">Refaire mes questions ratées ›</a>';
+    h += '</div>';
+  });
+  const inconnus = Devoirs.importes().filter(c => !D.devoirs.some(d => memeDevoir(d.code, c)));
+  if (inconnus.length) h += '<p class="note">Fiche importée pour ' + echapper(inconnus.join(', ')) + ' : ce devoir n\'est pas encore sur le site.</p>';
+  return h;
+}
+function vDevoir(arg) {
+  const [code, m] = arg.split('/');
+  const d = D.devoirs.find(x => x.code === code);
+  if (!d) return ecran({ titre: 'Devoir', html: '<p class="vide">Ce devoir n\'est pas encore disponible.</p>' });
+  const r = Devoirs.clesRatees(code), ok = Devoirs.reussies(code);
+  const n = d.questions.filter(q => r.has(q.cle)).length;
+  let h = '<div class="meta">' + echapper([d.code, d.date, d.duree].filter(x => x).join(' · ')) + '</div><h1>' + echapper(d.titre) + '</h1>';
+  if (!r.size) h += '<p class="info">Sujet, indications et corrigé complet. Pour repérer les questions que tu dois retravailler, importe le QR code de ta fiche de DS dans <b>Mon profil</b>.</p>';
+  else h += '<div class="pastilles" id="modeDv"><span data-v="tout">Tout le devoir</span><span data-v="ratees">Mes questions ratées (' + n + ')</span></div><p class="info" id="compteDv"></p>';
+  const html = x => versHtml(x);
+  d.parties.forEach(p => {
+    h += '<section data-r="' + p.questions.filter(q => r.has(q.cle)).length + '"><h2>' + echapper(p.nom) + '</h2>';
+    if (p.texte) h += '<div class="texte tout">' + html(p.texte) + '</div>';
+    let chap = '';
+    p.questions.forEach(q => {
+      if (q.chapeau && q.chapeau !== chap) h += '<div class="chapeau tout">' + html(q.chapeau) + '</div>';
+      chap = q.chapeau;
+      const ra = r.has(q.cle), re = ok.has(q.cle);
+      h += '<div class="q' + (ra ? ' ratee' : '') + (re ? ' ok' : '') + '">';
+      if (ra && (p.texte || q.chapeau)) {
+        h += '<div class="rappel"><div class="lieu">' + echapper(p.nom) + '</div>';
+        if (p.texte) h += '<details class="ctx"><summary>Début de la partie</summary><div>' + html(p.texte) + '</div></details>';
+        if (q.chapeau) h += '<div class="chapeau">' + html(q.chapeau) + '</div>';
+        h += '</div>';
+      }
+      h += '<span class="num">' + echapper(numeroAnnale(q.num)) + '</span>' + (ra ? '<span class="etiq">' + (re ? '✓ Retravaillée' : 'À retravailler') + '</span>' : '') + html(q.enonce);
+      if (q.indication) h += '<details class="ind"><summary>Indication</summary><div>' + html(q.indication) + '</div></details>';
+      if (q.corrige) h += '<details class="cor"><summary>Corrigé</summary><div>' + html(q.corrige) + '</div></details>';
+      if (ra) h += '<div class="actions" style="border-top:0"><span></span><a class="lien fait" data-act="reussieDv" data-d="' + attr(code) + '" data-k="' + attr(q.id) + '">' +
+        (re ? '✓ Réussie cette fois' : 'Je l\'ai refaite et réussie') + '</a></div>';
+      h += '</div>\n';
+    });
+    h += '</section>';
+  });
+  ecran({ titre: d.titre, sousTitre: [d.date, d.duree].filter(x => x).join(' · '), html: '<div class="dv">' + h + '</div>' });
+  const mode = v => {
+    $('#page').classList.toggle('ratees', v === 'ratees');
+    document.querySelectorAll('#modeDv span').forEach(s => s.classList.toggle('on', s.dataset.v === v));
+    ajuster($('#page'));
+  };
+  const z = $('#modeDv');
+  if (z) z.addEventListener('click', ev => {
+    const s = ev.target.closest('span'); if (!s) return;
+    const h2 = '#/devoir/' + encodeURIComponent(code) + (s.dataset.v === 'ratees' ? '/ratees' : '');
+    pile.pop(); history.replaceState(null, '', h2); pile.push(h2);
+    mode(s.dataset.v); window.scrollTo(0, 0);
+  });
+  mode(m === 'ratees' && r.size ? 'ratees' : 'tout');
+  compterDevoir();
+}
+function compterDevoir() {
+  const c = $('#compteDv'); if (!c) return;
+  const t = document.querySelectorAll('.q.ratee').length, k = document.querySelectorAll('.q.ratee.ok').length;
+  c.innerHTML = k === t ? '<b>Bravo :</b> tu as retravaillé tes ' + t + ' questions ratées.'
+    : 'Questions ratées retravaillées : <b>' + k + ' / ' + t + '</b>. Cherche d\'abord seul, puis l\'indication, puis le corrigé.';
+}
+ACT.reussieDv = el => {
+  const on = Devoirs.basculer(el.dataset.d, el.dataset.k), q = el.closest('.q');
+  q.classList.toggle('ok', on);
+  el.textContent = on ? '✓ Réussie cette fois' : 'Je l\'ai refaite et réussie';
+  q.querySelector('.etiq').textContent = on ? '✓ Retravaillée' : 'À retravailler';
+  compterDevoir();
+};
 
 /* ================= réviser mes points faibles ================= */
 function vRevision() {

@@ -172,3 +172,24 @@ video { width:100%; border-radius:12px; background:#000; }
 .etapes { counter-reset:e; padding:0; list-style:none; }
 .etapes li { counter-increment:e; position:relative; padding:0 0 14px 44px; }
 .etapes li::before { content:counter(e); position:absolute; left:0; top:0; width:30px; height:30px; border-radius:15px; background:var(--accent); color:var(--fond); font-family:sans-serif; font-weight:700; text-align:center; line-height:30px; }
+
+/* ---------- mes devoirs ---------- */
+#page.ratees .tout, #page.ratees .q:not(.ratee), #page.ratees section[data-r="0"] { display:none; }
+#page:not(.ratees) .rappel { display:none; }
+.q.ratee { border-left:3px solid var(--ko); padding-left:10px; }
+.q.ratee.ok { border-left-color:var(--ok); }
+.etiq { font-family:-apple-system, system-ui, sans-serif; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--ko); margin-left:4px; }
+.q.ok .etiq { color:var(--ok); }
+.chapeau { font-style:italic; color:var(--doux); margin:6px 0 2px; overflow-x:auto; }
+.chapeau p { margin-bottom:8px; }
+.rappel { margin:0 0 8px; }
+.rappel .lieu { margin-bottom:2px; }
+.rappel details { margin:4px 0 6px; }
+.q details.cor summary { color:var(--accent); }
+.devoir { background:var(--carte); border:1px solid var(--bord); border-left:4px solid var(--accent); border-radius:12px; padding:10px 14px; margin:0 0 10px; cursor:pointer; }
+.devoir .t { display:flex; gap:8px; font-family:-apple-system, system-ui, sans-serif; font-weight:700; font-size:15px; color:var(--texte); }
+.devoir .t span { flex:1; }
+.devoir .t small { font-weight:400; font-size:12px; color:var(--doux); }
+.devoir .d { font-family:-apple-system, system-ui, sans-serif; font-size:13px; color:var(--doux); margin-top:3px; }
+.devoir .barre2 { height:6px; border-radius:3px; background:var(--bord); margin:6px 0 2px; overflow:hidden; }
+.devoir .barre2 div { height:6px; background:var(--ok); }
