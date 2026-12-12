@@ -249,11 +249,11 @@ function lireRatees(texte) {
 /* ---------- formulaire et astuces (LecteurFormulaire) ---------- */
 function lireFormulaire(chId, src) {
   let titre = chId; const liste = [];
-  let id = null, type = '', nom = '', section = '', quand = '', texte = '', exemple = '', bloc = null;
+  let id = null, type = '', nom = '', section = '', quand = '', texte = '', exemple = '', anim = '', bloc = null;
   function fermer() {
     if (id == null) return;
-    liste.push({ id, chapitreId: chId, chapitreTitre: titre, type, nom, section, texte: texte.trim(), quand, exemple: exemple.trim() });
-    id = null; type = nom = section = quand = texte = exemple = ''; bloc = null;
+    liste.push({ id, chapitreId: chId, chapitreTitre: titre, type, nom, section, texte: texte.trim(), quand, exemple: exemple.trim(), anim });
+    id = null; type = nom = section = quand = texte = exemple = anim = ''; bloc = null;
   }
   for (const ligne of lignes(src)) {
     if (ligne.startsWith('%%')) continue;
@@ -264,6 +264,7 @@ function lireFormulaire(chId, src) {
     else if (ligne.startsWith('@nom ')) nom = ligne.slice(5).trim();
     else if (ligne.startsWith('@section ')) section = ligne.slice(9).trim();
     else if (ligne.startsWith('@quand ')) quand = ligne.slice(7).trim();
+    else if (ligne.startsWith('@anim ')) anim = ligne.slice(6).trim();
     else if (ligne.trim() === '@texte' || ligne.trim() === '@astuce') bloc = 'texte';
     else if (ligne.trim() === '@exemple') bloc = 'exemple';
     else if (bloc === 'texte') texte += ligne + '\n';

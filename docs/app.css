@@ -193,3 +193,8 @@ video { width:100%; border-radius:12px; background:#000; }
 .devoir .d { font-family:-apple-system, system-ui, sans-serif; font-size:13px; color:var(--doux); margin-top:3px; }
 .devoir .barre2 { height:6px; border-radius:3px; background:var(--bord); margin:6px 0 2px; overflow:hidden; }
 .devoir .barre2 div { height:6px; background:var(--ok); }
+
+/* Exercices classiques et animations */
+.carte.classique { border-left: 4px solid #e07b2e; }
+.bouton-anim { display: inline-block; margin: 6px 0 4px; padding: 9px 16px; border-radius: 22px; background: #1f4e9c; color: #fff !important; font-weight: 600; text-decoration: none; cursor: pointer; }
+.anim-zone .anim { margin: 10px -8px 6px; }
