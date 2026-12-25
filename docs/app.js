@@ -853,6 +853,14 @@ async function demarrer() {
   }
   pile.push(location.hash || '#/');
   router();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // Nouvelle version du site installée en arrière-plan : on recharge une fois la page pour l'afficher.
+    const avaitUneVersion = !!navigator.serviceWorker.controller;
+    let recharge = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (avaitUneVersion && !recharge) { recharge = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
+  }
 }
 demarrer();
