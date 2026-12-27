@@ -193,7 +193,7 @@ function lireDevoir(src) {
     if (!champsQ) return;
     const id = t(champsQ, 'id');
     questions.push({ id, cle: cleDevoir(id), num: t(champsQ, 'num'), enonce: t(champsQ, 'enonce'), chapeau: t(champsQ, 'chapeau'),
-      indication: t(champsQ, 'indication'), corrige: t(champsQ, 'corrige') });
+      indication: t(champsQ, 'indication'), corrige: t(champsQ, 'corrige'), competences: codesCompetences(t(champsQ, 'competences')) });
     champsQ = null;
   }
   function fermerP() {
@@ -213,7 +213,7 @@ function lireDevoir(src) {
       const cle = l.slice(1).split(' ')[0].trim();
       const reste = l.slice(1 + cle.length).trim();
       let cible;
-      if (champsQ && ['chapeau', 'indication', 'corrige'].includes(cle)) cible = champsQ;
+      if (champsQ && ['chapeau', 'indication', 'corrige', 'competences'].includes(cle)) cible = champsQ;
       else if (champsP) { fermerQ(); cible = champsP; }
       else cible = tete;
       courant = reste ? [reste] : []; cible[cle] = courant;
@@ -249,11 +249,11 @@ function lireRatees(texte) {
 /* ---------- formulaire et astuces (LecteurFormulaire) ---------- */
 function lireFormulaire(chId, src) {
   let titre = chId; const liste = [];
-  let id = null, type = '', nom = '', section = '', quand = '', texte = '', exemple = '', anim = '', bloc = null;
+  let id = null, type = '', nom = '', section = '', quand = '', texte = '', exemple = '', anim = '', bloc = null, comps = [];
   function fermer() {
     if (id == null) return;
-    liste.push({ id, chapitreId: chId, chapitreTitre: titre, type, nom, section, texte: texte.trim(), quand, exemple: exemple.trim(), anim });
-    id = null; type = nom = section = quand = texte = exemple = anim = ''; bloc = null;
+    liste.push({ id, chapitreId: chId, chapitreTitre: titre, type, nom, section, texte: texte.trim(), quand, exemple: exemple.trim(), anim, competences: comps });
+    id = null; type = nom = section = quand = texte = exemple = anim = ''; bloc = null; comps = [];
   }
   for (const ligne of lignes(src)) {
     if (ligne.startsWith('%%')) continue;
@@ -265,6 +265,7 @@ function lireFormulaire(chId, src) {
     else if (ligne.startsWith('@section ')) section = ligne.slice(9).trim();
     else if (ligne.startsWith('@quand ')) quand = ligne.slice(7).trim();
     else if (ligne.startsWith('@anim ')) anim = ligne.slice(6).trim();
+    else if (ligne.startsWith('@competences')) comps = codesCompetences(ligne.slice(12));
     else if (ligne.trim() === '@texte' || ligne.trim() === '@astuce') bloc = 'texte';
     else if (ligne.trim() === '@exemple') bloc = 'exemple';
     else if (bloc === 'texte') texte += ligne + '\n';

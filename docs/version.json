@@ -1,6 +1,6 @@
 {
- "versionCode": 17,
- "versionName": "0.12",
+ "versionCode": 18,
+ "versionName": "0.13",
  "url": "https://cahier-de-prepa.fr/pt-dumont/docs?math",
- "message": "Nouveau : le DM6 (sujet, indications, corrigé) dans « Mes devoirs ». Scanne le QR code de ta fiche DM6 pour retrouver tes questions à retravailler."
+ "message": "Nouveau : dans « Mon profil », touche une compétence pour ouvrir sa fiche : les encadrés du cours, un QCM ciblé, les exercices, tes questions de DS/DM (réussies ou ratées) et les sujets de concours qui la travaillent. Et le cours sur les rotations de l'espace est complété."
 }

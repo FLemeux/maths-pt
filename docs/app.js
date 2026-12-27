@@ -183,7 +183,7 @@ function router() {
   window.scrollTo(0, 0);
   const vues = { '': vAccueil, themes: vThemes, tirage: vTirage, exo: vExo, 'colle-choix': vColleChoix, colle: vColle,
     formulaire: vFormulaire, astuces: vAstuces, annales: vAnnales, profil: vProfil, revision: vRevision,
-    epingles: vEpingles, installer: vInstaller, devoir: vDevoir };
+    epingles: vEpingles, installer: vInstaller, devoir: vDevoir, competence: vCompetence };
   (vues[r] || vAccueil)(arg);
 }
 
@@ -419,7 +419,7 @@ function carte(e, avecChapitre, retirer) {
   const lieu = avecChapitre ? e.chapitreTitre + (e.section ? ' · ' + e.section : '') : sous;
   const dossier = e.id.startsWith('a') ? 'astuces' : 'formulaire';
   const cle = (e.id.startsWith('a') ? 'a:' : 'f:') + e.id;
-  let h = '<div class="' + classe + '"><div class="entete">' + echapper(e.type) + '</div>';
+  let h = '<div class="' + classe + '" id="enc-' + attr(e.id) + '"><div class="entete">' + echapper(e.type) + '</div>';
   if (nom) h += '<div class="nom">' + echapper(nom) + '</div>';
   if (lieu && lieu !== nom) h += '<div class="lieu">' + echapper(lieu) + '</div>';
   if (e.quand) h += '<div class="quand"><b>Quand ?</b> ' + echapper(e.quand) + '</div>';
@@ -428,7 +428,7 @@ function carte(e, avecChapitre, retirer) {
   if (e.anim) h += '<div class="anim-zone"><a class="bouton-anim" data-act="animation" data-id="' + attr(e.anim) + '">▶ Voir l\'animation</a></div>';
   h += '<div class="actions sans"><span>' + boutonEpingle(cle, retirer) + '</span>';
   if (avecChapitre) {
-    h += '<span><a class="lien" data-act="go" data-h="#/' + dossier + '/' + attr(e.chapitreId) + '">' + (estUsuel(e.chapitreId) ? 'Toute la fiche' : 'Tout le chapitre') + '</a>';
+    h += '<span><a class="lien" data-act="go" data-h="#/' + dossier + '/' + attr(e.chapitreId) + '/' + attr(e.id) + '">' + (estUsuel(e.chapitreId) ? 'Toute la fiche' : 'Dans le chapitre') + '</a>';
     if (!estUsuel(e.chapitreId)) h += '&nbsp;&nbsp;<a class="lien" data-act="colleChap" data-id="' + attr(e.chapitreId) + '">Colle ›</a>';
     h += '</span>';
   }
@@ -459,7 +459,8 @@ function vAstuces(arg) { vueRecherche('astuces', arg); }
 function vueRecherche(dossier, arg) {
   const astuces = dossier === 'astuces';
   const chs = astuces ? D.astuces : D.formulaire;
-  const ch = arg ? chs.find(c => c.id === arg) : null;
+  const [argCh, cible] = (arg || '').split('/');
+  const ch = argCh ? chs.find(c => c.id === argCh) : null;
   if (ch) {
     let h = '<h1>' + echapper(ch.titre) + '</h1>';
     if (!estUsuel(ch.id)) {
@@ -472,7 +473,9 @@ function vueRecherche(dossier, arg) {
       if (s !== section && s) { h += '<h2>' + echapper(s) + '</h2>'; section = s; }
       h += carte(e, false);
     });
-    return ecran({ titre: ch.titre, sousTitre: astuces ? 'Astuces / exercices classiques' : 'Formulaire', html: h });
+    ecran({ titre: ch.titre, sousTitre: astuces ? 'Astuces / exercices classiques' : 'Formulaire', html: h });
+    if (cible) viser($('#enc-' + CSS.escape(cible)));
+    return;
   }
   ecran({ recherche: Rech[dossier], placeholder: astuces ? 'Chercher une astuce' : 'Théorème, formule, IPP, DL…', html: '<div id="contenu"></div>' });
   const champ = $('#champ');
@@ -609,6 +612,30 @@ function vEpingles() {
 }
 ACT.ouvrirExo = el => { const e = exoDeCle(el.dataset.k); if (e) { Exos.fixer([e]); aller('#/exo/0'); } };
 
+/** Toutes les compétences du référentiel, chacune cliquable (fiche) ; jauge de maîtrise si elle a été évaluée. */
+function listeCompetences(p) {
+  const niv = c => p ? p.niveaux.find(x => x.code === c) : null;
+  const pts = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
+  const ligne = c => {
+    const n = niv(c.code), col = n ? couleur(n.pourcent) : 'var(--doux)';
+    return '<div class="comp lien-comp' + (n ? '' : ' nonEval') + '" data-act="go" data-h="#/competence/' + c.code + '"><span class="code" style="background:' + col + '">' + c.code + '</span>' +
+      '<div class="c">' + echapper(c.intitule) +
+      (n ? '<div class="jauge"><div style="width:' + n.pourcent + '%;background:' + col + '"></div></div><div class="d">sur ' + pts(n.bareme) + ' points évalués</div>'
+         : '<div class="d">Pas encore évaluée en DS/DM</div>') +
+      '</div>' + (n ? '<span class="pc" style="color:' + col + '">' + n.pourcent + ' %</span>' : '') + '<span class="chevron">›</span></div>';
+  };
+  let h = '<h2>Toutes les compétences</h2><p class="note">Touche une compétence pour ouvrir sa fiche : cours, QCM, exercices, DS/DM et sujets de concours.</p>';
+  if (p) h += '<div class="pastilles"><span data-act="tri" data-v="0"' + (!triFaibles ? ' class="on"' : '') + '>Par chapitre</span><span data-act="tri" data-v="1"' +
+    (triFaibles ? ' class="on"' : '') + '>À consolider d\'abord</span></div>';
+  if (p && triFaibles) {
+    const ev = D.ref.filter(c => niv(c.code)).sort((a, b) => niv(a.code).pourcent - niv(b.code).pourcent || niv(b.code).bareme - niv(a.code).bareme);
+    return h + ev.map(ligne).join('') + '<h3 class="sousTitreListe">Pas encore évaluées</h3>' + D.ref.filter(c => !niv(c.code)).map(ligne).join('');
+  }
+  let chap = null;
+  D.ref.forEach(c => { if (c.chapitre !== chap) { chap = c.chapitre; h += '<h3 class="sousTitreListe">' + echapper(chap) + '</h3>'; } h += ligne(c); });
+  return h;
+}
+
 /* ================= profil ================= */
 const couleur = p => p >= 70 ? 'var(--ok)' : p >= 50 ? 'var(--orange)' : 'var(--ko)';
 let triFaibles = false, messageProfil = '';
@@ -620,23 +647,14 @@ function vProfil() {
   if (!p) {
     h += '<h1>Importe un QR code</h1><p>• Celui de ton bilan : l\'appli te proposera des exercices adaptés.<br>' +
       '• Celui d\'une fiche de devoir (DS ou DM) : pour retravailler ce devoir.</p>' +
-      sectionDevoirs() + '<h2>Importer un QR code</h2>';
+      sectionDevoirs() + listeCompetences(null) + '<h2>Importer un QR code</h2>';
   } else {
     const ac = p.niveaux.filter(n => n.pourcent >= 70).length, ec = p.niveaux.filter(n => n.pourcent >= 50 && n.pourcent < 70).length;
     h += '<div class="meta">Bilan du ' + p.dateLisible + ' · ' + echapper(p.devoirs.join(', ')) + '</div>' +
       '<div class="resume3"><div style="background:var(--ok)"><b>' + ac + '</b>acquises</div><div style="background:var(--orange)"><b>' + ec + '</b>en cours</div>' +
       '<div style="background:var(--ko)"><b>' + (p.niveaux.length - ac - ec) + '</b>à revoir</div></div>' +
-      '<button class="bouton plein" data-act="go" data-h="#/revision">Réviser mes points faibles</button>' + sectionDevoirs() +
-      '<div class="pastilles"><span data-act="tri" data-v="0"' + (!triFaibles ? ' class="on"' : '') + '>Par chapitre</span><span data-act="tri" data-v="1"' + (triFaibles ? ' class="on"' : '') + '>Points faibles d\'abord</span></div>';
-    const ligne = n => '<div class="comp"><span class="code" style="background:' + couleur(n.pourcent) + '">' + n.code + '</span><div class="c">' + echapper(intitule(n.code)) +
-      '<div class="d">sur ' + (Math.round(n.bareme * 10) / 10).toString().replace('.', ',') + ' points évalués</div></div><span class="pc" style="color:' + couleur(n.pourcent) + '">' + n.pourcent + ' %</span></div>';
-    if (triFaibles) h += p.niveaux.slice().sort((a, b) => a.pourcent - b.pourcent).map(ligne).join('');
-    else {
-      const groupes = new Map();
-      p.niveaux.forEach(n => { const c = D.ref.find(x => x.code === n.code); const k = c ? c.chapitre : 'Autres'; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(n); });
-      const ordre = [...new Set(D.ref.map(c => c.chapitre)), 'Autres'];
-      ordre.filter(k => groupes.has(k)).forEach(k => { h += '<h2>' + echapper(k) + '</h2>' + groupes.get(k).map(ligne).join(''); });
-    }
+      '<button class="bouton plein" data-act="go" data-h="#/revision">Travailler les compétences à consolider</button>' + sectionDevoirs();
+    h += listeCompetences(p);
     h += '<h2>Mettre à jour</h2>';
   }
   if (lecteur) h += '<button class="bouton' + (p ? '' : ' plein') + '" data-act="scanner">Scanner le QR code</button>' +
@@ -748,7 +766,7 @@ function sectionDevoirs() {
   return h;
 }
 function vDevoir(arg) {
-  const [code, m] = arg.split('/');
+  const [code, m, qcible] = arg.split('/');
   const d = D.devoirs.find(x => x.code === code);
   if (!d) return ecran({ titre: 'Devoir', html: '<p class="vide">Ce devoir n\'est pas encore disponible.</p>' });
   const r = Devoirs.clesRatees(code), ok = Devoirs.reussies(code);
@@ -765,7 +783,7 @@ function vDevoir(arg) {
       if (q.chapeau && q.chapeau !== chap) h += '<div class="chapeau tout">' + html(q.chapeau) + '</div>';
       chap = q.chapeau;
       const ra = r.has(q.cle), re = ok.has(q.cle);
-      h += '<div class="q' + (ra ? ' ratee' : '') + (re ? ' ok' : '') + '">';
+      h += '<div class="q' + (ra ? ' ratee' : '') + (re ? ' ok' : '') + '" id="q-' + attr(q.cle) + '">';
       if (ra && (p.texte || q.chapeau)) {
         h += '<div class="rappel"><div class="lieu">' + echapper(p.nom) + '</div>';
         if (p.texte) h += '<details class="ctx"><summary>Début de la partie</summary><div>' + html(p.texte) + '</div></details>';
@@ -796,6 +814,7 @@ function vDevoir(arg) {
   });
   mode(m === 'ratees' && r.size ? 'ratees' : 'tout');
   compterDevoir();
+  if (m === 'q' && qcible) viser($('#q-' + CSS.escape(cleDevoir(qcible))));
 }
 function compterDevoir() {
   const c = $('#compteDv'); if (!c) return;
@@ -811,7 +830,7 @@ ACT.reussieDv = el => {
   compterDevoir();
 };
 
-/* ================= réviser mes points faibles ================= */
+/* ================= travailler les compétences à consolider ================= */
 function vRevision() {
   const p = profil();
   const etats = classerPriorites(p, D.questions, id => Prog.boite(id)).slice(0, 8);
@@ -820,7 +839,7 @@ function vRevision() {
     '<br><button class="bouton petit" style="margin-top:8px" data-act="go" data-h="#/profil">Mon profil</button></div>';
   if (!etats.length) h += '<p>' + (p ? 'Aucune compétence sous 70 % : continue comme ça !' : 'Réponds d\'abord à quelques QCM : l\'appli repérera les points à retravailler.') + '</p>';
   else {
-    h += '<button class="bouton plein" data-act="qcmCodes" data-c="' + etats.slice(0, 3).map(e => e.code).join(',') + '">QCM sur mes 3 points les plus faibles</button>';
+    h += '<button class="bouton plein" data-act="qcmCodes" data-c="' + etats.slice(0, 3).map(e => e.code).join(',') + '">QCM sur mes 3 compétences les plus fragiles</button>';
     etats.forEach(e => {
       const estime = Math.floor(100 * (1 - e.faiblesse));
       const nq = D.questions.filter(q => q.competences.includes(e.code)).length, ne = Exos.deCompetence(e.code).length,
@@ -828,11 +847,12 @@ function vRevision() {
       const det = [e.dsPourcent != null ? 'DS/DM : ' + e.dsPourcent + ' %' : null, e.qcmPourcent != null ? 'QCM : ' + e.qcmPourcent + ' % (' + e.qcmVus + ' vus)' : null].filter(x => x).join(' · ');
       const b = (t, n, act) => '<button class="bouton" data-act="' + act + '" data-c="' + e.code + '"' + (n ? '' : ' disabled') + '>' + t + (n ? ' (' + n + ')' : '') + '</button>';
       h += '<div class="comp" style="display:block"><div style="display:flex;gap:10px"><span class="code" style="background:' + couleur(estime) + '">' + e.code + '</span><div class="c">' +
-        echapper(intitule(e.code)) + '<div class="d">' + det + '</div></div></div><div class="trois">' + b('QCM', nq, 'qcmCodes') + b('Exercice', ne, 'exoCode') + b('Annale', na, 'annaleCode') + '</div></div>';
+        echapper(intitule(e.code)) + '<div class="d">' + det + '</div></div></div><div class="trois">' + b('QCM', nq, 'qcmCodes') + b('Exercice', ne, 'exoCode') + b('Annale', na, 'annaleCode') + '</div>' +
+        '<a class="lien" style="display:block;text-align:right;margin-top:6px" data-act="go" data-h="#/competence/' + e.code + '">Tout sur cette compétence (cours, DS/DM…) ›</a></div>';
     });
     h += '<p class="note">Le classement croise tes DS et DM (60 %) et tes QCM (40 %), en tenant compte du nombre de points et de questions. Il évolue à chaque QCM et à chaque nouveau bilan importé.</p>';
   }
-  ecran({ titre: 'Réviser mes points faibles', sousTitre: p ? 'Bilan du ' + p.dateLisible + ' et tes QCM' : 'D\'après tes réponses aux QCM', html: h });
+  ecran({ titre: 'Compétences à consolider', sousTitre: p ? 'Bilan du ' + p.dateLisible + ' et tes QCM' : 'D\'après tes réponses aux QCM', html: h });
 }
 ACT.qcmCodes = el => { if (Colle.demarrerCompetences(el.dataset.c.split(','))) aller('#/colle'); };
 ACT.exoCode = el => { const e = auHasard(Exos.deCompetence(el.dataset.c)); if (e) { Exos.fixer([e]); aller('#/exo/0'); } };
@@ -841,6 +861,100 @@ ACT.annaleCode = el => {
   const p = auHasard(ps.filter(x => !Faites.contient(x.cle))) || auHasard(ps);
   if (p) aller('#/annales/' + encodeURIComponent(p.cle));
 };
+
+/* ================= fiche d'une compétence ================= */
+/** Fait défiler jusqu'à un élément (encadré du cours, question de devoir) et le met en évidence. */
+function viser(el) {
+  if (!el) return;
+  setTimeout(() => {
+    const y = el.getBoundingClientRect().top + window.scrollY - 64;
+    window.scrollTo(0, Math.max(0, y));
+    el.classList.add('vise'); setTimeout(() => el.classList.remove('vise'), 2400);
+  }, 80);
+}
+function vCompetence(code) {
+  const c = D.ref.find(x => x.code === code);
+  if (!c) return ecran({ titre: 'Compétence', html: '<p class="vide">Compétence inconnue.</p>' });
+  const p = profil(), n = p ? p.niveaux.find(x => x.code === code) : null;
+  const qs = D.questions.filter(q => q.competences.includes(code));
+  const vues = qs.filter(q => Prog.boite(q.id) >= 0);
+  const qcm = vues.length ? Math.floor(100 * vues.reduce((s, q) => s + Math.min(4, Math.max(0, Prog.boite(q.id))), 0) / (4 * vues.length)) : null;
+  const encs = D.formulaire.filter(ch => !estUsuel(ch.id)).concat(D.formulaire.filter(ch => estUsuel(ch.id)))
+    .flatMap(ch => ch.encadres).filter(e => (e.competences || []).includes(code));
+  const exos = Exos.deCompetence(code);
+  const parties = D.parties.filter(x => x.competences.includes(code));
+  const dqs = D.devoirs.map(d => [d, d.questions.filter(q => (q.competences || []).includes(code))]).filter(x => x[1].length);
+  const pts = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
+  const nb = (k, s, pl) => k + ' ' + (k > 1 ? pl : s);
+
+  let h = '';
+  const det = [n ? 'DS/DM : ' + n.pourcent + ' % (sur ' + pts(n.bareme) + ' points)' : (p ? 'Pas évaluée dans ton bilan' : 'Bilan non importé'),
+    qcm != null ? 'QCM : ' + qcm + ' % (' + vues.length + ' vus)' : null].filter(x => x).join(' · ');
+  h += '<div class="comp"><span class="code" style="background:' + (n ? couleur(n.pourcent) : 'var(--doux)') + '">' + code + '</span><div class="c">' +
+    echapper(c.intitule) + '<div class="d">' + det + '</div></div></div>';
+  // sommaire : un saut vers chaque rubrique
+  const rub = [['cours', 'Cours', encs.length], ['colle', 'Colle', qs.length], ['td', 'Exercices', exos.length],
+    ['dsdm', 'DS / DM', dqs.reduce((s, x) => s + x[1].length, 0)], ['concours', 'Concours', parties.length]];
+  h += '<div class="pastilles">' + rub.map(r => '<span data-act="rubrique" data-r="' + r[0] + '">' + r[1] + ' (' + r[2] + ')</span>').join('') + '</div>';
+
+  // --- cours ---
+  h += '<h2 id="r-cours">Le cours</h2>';
+  if (!encs.length) h += '<p class="note">Aucun encadré du cours n\'est rattaché à cette compétence.</p>';
+  else {
+    h += '<p class="note">Les encadrés du cours à connaître. Touche-en un pour le lire.</p>';
+    let chap = null;
+    encs.forEach(e => {
+      if (e.chapitreTitre !== chap) { chap = e.chapitreTitre; h += '<h3>' + echapper(chap) + '</h3>'; }
+      const nom = e.nom || e.section.split(' · ').pop() || e.type;
+      const lieu = e.section.split(' · ')[0];
+      h += '<details class="enc"><summary><span class="ty">' + echapper(e.type) + '</span> ' + echapper(nom) +
+        (lieu && lieu !== nom ? '<small class="sous">' + echapper(lieu) + '</small>' : '') + '</summary><div>' + carte(e, true) + '</div></details>';
+    });
+  }
+  // --- colle ---
+  h += '<h2 id="r-colle">Colle : questions de cours en QCM</h2>';
+  h += '<button class="bouton plein" data-act="qcmCodes" data-c="' + code + '"' + (qs.length ? '' : ' disabled') + '>' +
+    (qs.length ? 'QCM sur cette compétence (' + nb(qs.length, 'question', 'questions') + ')' : 'Pas encore de QCM sur cette compétence') + '</button>';
+  // --- exercices du TD ---
+  h += '<h2 id="r-td">Exercices</h2>';
+  if (!exos.length) h += '<p class="note">Aucun exercice n\'est rattaché à cette compétence.</p>';
+  exos.forEach(e => {
+    h += '<div class="chap" data-act="exoFiche" data-k="' + attr(e.themeId + '#' + e.n) + '"><span class="t">' + echapper(e.titre) +
+      '<small class="sous">' + echapper(e.themeTitre) + '</small></span><span class="n">' + points(e.niveau) + '</span></div>';
+  });
+  // --- DS et DM ---
+  h += '<h2 id="r-dsdm">Mes DS et DM</h2>';
+  if (!dqs.length) h += '<p class="note">Aucune question de DS ou de DM n\'est rattachée à cette compétence.</p>';
+  else {
+    const sansFiche = dqs.filter(([d]) => !Devoirs.ratees(d.code)).map(([d]) => d.code);
+    if (sansFiche.length) h += '<p class="note">Pour savoir si tu as réussi ces questions, importe le QR code de ta fiche dans <b>Mon profil</b> (manque : ' + echapper(sansFiche.join(', ')) + ').</p>';
+    dqs.forEach(([d, l]) => {
+      const fiche = Devoirs.ratees(d.code), r = Devoirs.clesRatees(d.code), ok = Devoirs.reussies(d.code);
+      h += '<h3>' + echapper(d.titre) + (d.date ? ' <small class="sous">' + echapper(d.date) + '</small>' : '') + '</h3>';
+      l.forEach(q => {
+        const partie = (d.parties.find(x => x.questions.includes(q)) || {}).nom || '';
+        let etat, cl;
+        if (!fiche) { etat = 'Non évaluée'; cl = ''; }
+        else if (r.has(q.cle)) { etat = ok.has(q.cle) ? 'Ratée · refaite ✓' : 'Ratée'; cl = ok.has(q.cle) ? ' refaite' : ' ratee'; }
+        else { etat = 'Réussie'; cl = ' reussie'; }
+        h += '<div class="qdv' + cl + '" data-act="go" data-h="#/devoir/' + encodeURIComponent(d.code) + '/q/' + encodeURIComponent(q.id) + '">' +
+          '<span class="t">Question ' + echapper(numeroAnnale(q.num)) + (partie && d.parties.length > 1 ? '<small class="sous">' + echapper(partie) + '</small>' : '') +
+          '</span><span class="etat">' + etat + '</span><span class="chevron">›</span></div>';
+      });
+    });
+  }
+  // --- concours ---
+  h += '<h2 id="r-concours">Sujets de concours</h2>';
+  if (!parties.length) h += '<p class="note">Aucune partie de sujet n\'est rattachée à cette compétence.</p>';
+  parties.forEach(x => {
+    const s = D.sujets.find(y => y.code === x.sujet) || {};
+    h += '<div class="partie" data-act="go" data-h="#/annales/' + encodeURIComponent(x.cle) + '"><div class="t">' + (s.annee || '') + ' · Épreuve ' + (s.epreuve || '') +
+      ' · ' + echapper(x.nom) + (Faites.contient(x.cle) ? ' <span class="ok">✓</span>' : '') + '</div><div class="r">' + echapper(x.resume) + '</div></div>';
+  });
+  ecran({ titre: code + ' · Compétence', sousTitre: c.chapitre, html: '<div class="fiche">' + h + '</div>' });
+}
+ACT.rubrique = el => viser($('#r-' + el.dataset.r));
+ACT.exoFiche = el => { const e = exoDeCle(el.dataset.k); if (e) { Exos.fixer([e]); aller('#/exo/0'); } };
 
 /* ================= démarrage ================= */
 async function demarrer() {

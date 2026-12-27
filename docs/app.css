@@ -198,3 +198,26 @@ video { width:100%; border-radius:12px; background:#000; }
 .carte.classique { border-left: 4px solid #e07b2e; }
 .bouton-anim { display: inline-block; margin: 6px 0 4px; padding: 9px 16px; border-radius: 22px; background: #1f4e9c; color: #fff !important; font-weight: 600; text-decoration: none; cursor: pointer; }
 .anim-zone .anim { margin: 10px -8px 6px; }
+/* fiche d'une compétence */
+.lien-comp { cursor:pointer; }
+.comp .chevron, .qdv .chevron { color:var(--doux); font-size:20px; line-height:1; flex:none; align-self:center; }
+.fiche h3 { font-family:-apple-system, system-ui, sans-serif; font-size:14px; color:var(--doux); margin:14px 0 6px; }
+.fiche .sous, .chap .sous { display:block; font-family:-apple-system, system-ui, sans-serif; font-size:12px; color:var(--doux); font-weight:400; margin-top:2px; }
+details.enc { margin:0 0 8px; }
+details.enc summary { padding:11px 0; font-size:15.5px; }
+details.enc .ty { font-family:-apple-system, system-ui, sans-serif; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--or); margin-right:4px; }
+details.enc > div { padding:8px 0 2px; }
+details.enc .carte { margin:0; border:0; box-shadow:none; padding:0; background:transparent; }
+.qdv { display:flex; align-items:center; gap:10px; background:var(--carte); border:1px solid var(--bord); border-left:4px solid var(--bord); border-radius:12px; padding:10px 12px; margin:0 0 8px; cursor:pointer; }
+.qdv .t { flex:1; font-family:-apple-system, system-ui, sans-serif; font-weight:600; font-size:15px; }
+.qdv .etat { font-family:-apple-system, system-ui, sans-serif; font-size:11.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--doux); }
+.qdv.ratee { border-left-color:var(--ko); } .qdv.ratee .etat { color:var(--ko); }
+.qdv.reussie { border-left-color:var(--ok); } .qdv.reussie .etat { color:var(--ok); }
+.qdv.refaite { border-left-color:var(--orange); } .qdv.refaite .etat { color:var(--orange); }
+.vise { outline:3px solid var(--or); outline-offset:4px; border-radius:10px; transition:outline-color .6s; }
+details.enc .carte .entete, details.enc .carte .nom, details.enc .carte .lieu { display:none; }
+details.enc summary .sous { margin-left:1.2em; }
+.jauge { height:7px; border-radius:4px; background:var(--bord); margin:6px 0 2px; overflow:hidden; }
+.jauge > div { height:100%; border-radius:4px; }
+.comp.nonEval .c { color:var(--doux); }
+.sousTitreListe { font-family:-apple-system, system-ui, sans-serif; font-size:14px; color:var(--accent); margin:16px 0 8px; }
